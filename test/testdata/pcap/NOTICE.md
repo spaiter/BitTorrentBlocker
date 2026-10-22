@@ -7,17 +7,18 @@ own license files.
 
 | File set | Count | Origin | License |
 |---|---:|---|---|
-| `false-positive/` (all but `zattoo.pcap`) | 599 | `ntop/nDPI`, `tests/cfgs/default/pcap/` | **LGPL-3.0** |
+| `false-positive/` (all but `zattoo.pcap`) | 653 | `ntop/nDPI`, `tests/cfgs/default/pcap/`. 599 imported earlier; **54 added 2026-10-22 from nDPI commit `2b8c2989`** (dev HEAD, dated 2026-10-20). | **LGPL-3.0** |
 | `false-positive/zattoo.pcap` | 1 | `ntop/nDPI`, same path — **deleted upstream** 2026-04-21 (commit "Recoded some legaci nDPI code", #3170). Byte-verified against nDPI commit `7714507f`. | **LGPL-3.0** |
 | `true-positive/bittorrent.pcap`, `bittorrent_tcp_miss.pcapng`, `bittorrent_utp.pcap`, `bt-dns.pcap`, `bt-http.pcapng`, `bt_search.pcap`, `tls_torrent.pcapng` | 7 | `ntop/nDPI`, same path | **LGPL-3.0** |
 | `true-positive/bittorrent_knqyf263.pcap` | 1 | **Byte-identical duplicate of `bittorrent.pcap`** above (MD5 `cfe91b1441a5`) — same nDPI capture under a second name | **LGPL-3.0** |
 | `true-positive/suricata-dht.pcap` | 1 | `OISF/suricata-verify`, `tests/bittorrent-dht/input.pcap` (renamed on import) | **MIT** |
 | `true-positive/tracker.pcap`, `zeek_tracker.pcap` | 2 | `zeek/zeek`, `testing/btest/Traces/bittorrent/tracker.pcap`. **The two files are byte-identical to each other and to upstream** (MD5 `6944d30816f6`). | **BSD-3-Clause** (Copyright © 1995-now The Regents of the University of California / LBNL / ICSI) |
-| Everything else — see "Unresolved" below | 7 | not established | **unresolved** |
+| `true-positive/targusdataspeed_dht.pcap` | 1 | **Byte-identical to nDPI's `targusdataspeed_false_positives.pcap`** (MD5 `112a7f4c5ba8`), found when importing the 2026-10-22 batch. See "Upstream folder semantics" below — despite its upstream name the packets really are BitTorrent DHT. | **LGPL-3.0** |
+| Everything else — see "Unresolved" below | 6 | not established | **unresolved** |
 
 Verified 2026-10-22 by name-matching against the upstream `ntop/nDPI` `dev`
 tree, the `zeek/zeek` `master` tree and the `OISF/suricata-verify` `master`
-tree; by cross-hashing all 616 local captures against each other; and by
+tree; by cross-hashing all 670 local captures against each other; and by
 byte-comparing against upstream where a candidate was found. Spot checks
 `bittorrent.pcap`, `bittorrent_utp.pcap` and `443-chrome.pcap` are MD5-identical
 to their nDPI originals.
@@ -39,7 +40,7 @@ upstream authors get the attribution their licenses require.
 
 ## Redundant duplicates
 
-Cross-hashing found exactly two duplicate pairs among the 616 captures, and both
+Cross-hashing found exactly two duplicate pairs among the 670 captures, and both
 are wired into `true_positive_test.go` as *separate* test cases that exercise
 byte-identical input:
 
@@ -51,12 +52,32 @@ byte-identical input:
 Two of the sixteen true-positive cases therefore add no coverage. Dropping one
 file from each pair costs nothing.
 
+## Upstream folder semantics do not match ours — do not bulk-import by name
+
+`nDPI`'s `false_positives` naming refers to **its own classifier**, not to ours.
+`targusdataspeed_false_positives.pcap` means "traffic nDPI wrongly labelled as
+the TargusDataspeed protocol" — `targusdataspeed` is the IANA service name for
+port 5200, which is where this flow happened to run. It does *not* mean "this is
+not BitTorrent".
+
+The packets in that file are plainly BitTorrent DHT: bencoded dicts with
+`1:q9:find_node` queries and `5:nodes208:` compact node lists, i.e. textbook
+BEP-5. When the 2026-10-22 batch was first imported wholesale into
+`false-positive/`, this file was the only one of 55 that failed, and the
+detector was right to flag all 4 of its packets — the imported expectation was
+wrong, not the detector.
+
+It was therefore dropped from `false-positive/`; the same bytes remain correctly
+filed as `true-positive/targusdataspeed_dht.pcap`, whose provenance this
+incident incidentally resolved. The lesson generalises: when importing an
+upstream corpus, a directory name encodes *that project's* question, and the
+expectation it implies has to be re-derived for ours.
+
 ## ⚠️ Unresolved provenance — blockers for public release
 
-These 7 captures match no upstream tree checked above, and nothing in this
+These 6 captures match no upstream tree checked above, and nothing in this
 repository records where they came from. Each is referenced by
-`true_positive_test.go`, except `targusdataspeed_dht.pcap`, which no test uses
-at all.
+`true_positive_test.go`.
 
 What inspection of the packets establishes — note that **none of them are our
 own captures**; no address from our infrastructure appears in any of them:
@@ -70,7 +91,6 @@ own captures**; no address from our infrastructure appears in any of them:
 | `ustc_bittorrent.pcap` | 15 000 | Chinese IP ranges, a uniform 6 packets per host — the signature of a *sampled or anonymised research dataset* rather than a live capture. The name points at USTC (University of Science and Technology of China). |
 | `mippo.pcap` | 95 | 2009, `10.0.0.0/24` lab network, peer-IDs `DE1190` (Deluge 1.1.9) and `lt0C20` (libtorrent) |
 | `torrent-dht.pcap` | 78 | 2009, capture host `192.168.1.10`, Chinese DHT peers |
-| `targusdataspeed_dht.pcap` | 4 | capture host `10.0.2.15` — the default VirtualBox NAT guest address, so generated in a VM. The name is the IANA service name for port 5200, i.e. a tool named the file from the resolved port. **Unused by any test.** |
 
 Two distinct problems here, and the second is the one that actually matters:
 
@@ -78,7 +98,7 @@ Two distinct problems here, and the second is the one that actually matters:
    does come from an academic corpus, those are routinely published under
    research-use-only terms, which is incompatible with redistributing it in
    either an MIT or a GPL repository. Absent an identified grant there is no
-   redistribution right for any of the seven.
+   redistribution right for any of the six.
 2. **They contain other people's traffic.** The 2016 set is one real person's
    home machine, with their residential addresses and their Skype/Avast/Windows
    Update traffic alongside the torrent flows. That is a privacy exposure
@@ -88,7 +108,7 @@ Two distinct problems here, and the second is the one that actually matters:
 The 2016 set plus `ustc_bittorrent.pcap` is also roughly 50 MB of the
 repository's 95 MB.
 
-**Recommended resolution:** delete all seven and regenerate equivalent coverage
+**Recommended resolution:** delete all six and regenerate equivalent coverage
 from captures we make ourselves — encrypted/MSE transfer, mid-transfer, DHT, and
 tracker cases are all straightforward to produce with a local client against a
 public domain torrent. That removes the licensing question, the privacy problem
