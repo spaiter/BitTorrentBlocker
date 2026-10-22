@@ -76,6 +76,13 @@ incident incidentally resolved. The lesson generalises: when importing an
 upstream corpus, a directory name encodes *that project's* question, and the
 expectation it implies has to be re-derived for ours.
 
+That capture had been in the repository unused by any test. It is now wired in
+as the true-positive case "DHT on a non-standard port", which measures 100%
+detection (4 of 4 UDP packets) against a required 80%. It is the only case in
+the suite that specifically pins down detection of DHT on a port no heuristic
+would associate with BitTorrent — port 5200 — so it guards against any future
+change that quietly reintroduces a port dependency.
+
 ## ⚠️ Unresolved provenance — blockers for public release
 
 These 6 captures match no upstream tree checked above, and nothing in this

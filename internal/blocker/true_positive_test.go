@@ -64,6 +64,18 @@ func TestTruePositiveDetection(t *testing.T) {
 			maxPackets:       50,
 		},
 		{
+			name:     "DHT on a non-standard port",
+			pcapFile: "targusdataspeed_dht.pcap",
+			// Upstream nDPI files these 4 packets as "targusdataspeed_false_positives",
+			// but that name is about nDPI mislabelling port 5200 traffic as the
+			// TargusDataspeed protocol. The payloads are unambiguous BEP-5 DHT
+			// (find_node queries and compact node lists), so this is a true positive
+			// and specifically guards detection that does not rely on the port.
+			description:      "BEP 5 DHT carried on port 5200, i.e. detection independent of port",
+			minDetectionRate: 80.0,
+			maxPackets:       50,
+		},
+		{
 			name:             "Zeek Tracker",
 			pcapFile:         "zeek_tracker.pcap",
 			description:      "Zeek IDS test - BitTorrent tracker announce/scrape",
