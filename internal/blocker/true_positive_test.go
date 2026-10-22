@@ -234,6 +234,23 @@ func TestTruePositiveDetection(t *testing.T) {
 			maxPackets:       50,
 		},
 		{
+			name:     "Own MSE, many flows",
+			pcapFile: "own_mse_many_flows.pcap",
+			// 151 flow-first payloads from 25 concurrent torrents: 126 genuine
+			// MSE handshakes plus 25 plaintext ones, because Transmission with
+			// encryption=required still *initiates* in the clear even though it
+			// correctly RSTs plaintext as the responder. The mix is realistic
+			// and the verifier counts the MSE subset explicitly.
+			//
+			// Exists to give threshold work a real sample. The earlier
+			// single-torrent fixture had 2 flows, which is not enough to tune
+			// anything on. With 126 the answer is settled and negative: see the
+			// measurement recorded above CheckMSEEncryption's Phase 3.
+			description:      "126 MSE handshakes plus 25 plaintext, from 25 concurrent torrents",
+			minDetectionRate: 5.0, // measured 8.09%: exactly the 25 plaintext flows, zero of the 126 MSE ones
+			maxPackets:       0,
+		},
+		{
 			name:             "BT DNS",
 			pcapFile:         "bt-dns.pcap",
 			description:      "DNS lookups for BitTorrent trackers/peers",

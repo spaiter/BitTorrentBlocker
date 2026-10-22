@@ -6,7 +6,7 @@
 # uTP (BEP 29), DHT (BEP 5) and IPv6 peer traffic.
 #
 # Usage: gen-protocol-captures.sh [scenario ...]      (default: all)
-# Scenarios: plaintext lsd udptracker utp dht ipv6 pex
+# Scenarios: plaintext lsd udptracker utp dht ipv6 pex msebulk
 #
 # ISOLATION
 # ---------
@@ -381,6 +381,65 @@ scenario_pex() {
   install_fixture "$LAB/pex.pcap" own_pex_bep11.pcap 1500
 }
 
+scenario_msebulk() {
+  say "scenario msebulk: many MSE handshakes for threshold work"
+  # One TCP connection is made per (peer, torrent) pair, each with its own MSE
+  # handshake, so N torrents across 3 peers yields on the order of N*pairs
+  # handshakes in a single run. The point is sample size: tuning an entropy
+  # threshold on the 2 flows a single-torrent lab produces is not tuning.
+  local count=${MSE_TORRENTS:-25}
+  lab_up; start_tracker
+  mkdir -p "$LAB/bulk"
+  for n in $(seq 1 "$count"); do
+    # Distinct content per torrent, otherwise they share an info_hash and
+    # collapse into one swarm with one connection.
+    dd if=/dev/urandom of="$LAB/bulk/payload$n.bin" bs=1M count=2 status=none
+    mktorrent -l 15 -a "http://$TRACKER4:$TRACKER_PORT/announce" \
+      -n "payload$n.bin" -o "$LAB/bulk/t$n.torrent" "$LAB/bulk/payload$n.bin" >/dev/null
+  done
+  say "created $count torrents of 2 MiB each"
+
+  # encryption 2 = required, on every peer, so every one of those connections
+  # must negotiate MSE.
+  # Only the seeder needs a Transmission config now.
+  tr_config "$LAB/m1" "$NET4.1" 51413 2 false false false true
+  cp "$LAB/bulk"/payload*.bin "$LAB/m1/dl/"
+
+  pexec 1 transmission-daemon --config-dir "$LAB/m1" --foreground --log-level=error \
+    >>"$LAB/tr1.log" 2>&1 &
+  sleep 3
+  for n in $(seq 1 "$count"); do
+    pexec 1 transmission-remote 127.0.0.1:9091 -a "$LAB/bulk/t$n.torrent" >/dev/null
+  done
+  sleep 3
+
+  start_capture 2 "$LAB/msebulk.pcap" "tcp and not port $TRACKER_PORT"
+  # aria2 is the initiator, not Transmission.
+  #
+  # Transmission with "encryption": 2 correctly REFUSES plaintext as the
+  # responder -- it answers a 68-byte plaintext handshake with RST -- but it
+  # still *sends* plaintext as the initiator, so a Transmission-to-Transmission
+  # run produces no connections at all: 30 flows, each one plaintext handshake
+  # followed by RST, and not one byte transferred. aria2 with
+  # --bt-require-crypto=true does initiate MSE, which is why the original MSE
+  # fixtures came out of a Transmission/aria2 pair.
+  #
+  # Every torrent on the command line becomes its own peer connection, so the
+  # handshake count scales with $count.
+  local torrents=()
+  for n in $(seq 1 "$count"); do torrents+=("$LAB/bulk/t$n.torrent"); done
+  pexec 2 aria2c "${ARIA_COMMON[@]}" --dir="$LAB/m2dl" \
+    --bt-require-crypto=true --bt-min-crypto-level=arc4 \
+    --enable-dht=false --listen-port=51500 --bt-stop-timeout=120 \
+    --max-concurrent-downloads="$count" \
+    "${torrents[@]}" 2>&1 | tail -3 | sed 's/^/   leecher: /' || true
+  stop_capture
+
+  python3 "$TOOLS/extract-flow-starts.py" "$LAB/msebulk.pcap" \
+    "$OUT/own_mse_many_flows.pcap" 4
+  say "wrote own_mse_many_flows.pcap ($(stat -c%s "$OUT/own_mse_many_flows.pcap") bytes)"
+}
+
 # install_fixture <src> <name> <max-packets 0=all>
 install_fixture() {
   local src=$1 name=$2 limit=$3
@@ -404,6 +463,7 @@ for s in "${SCENARIOS[@]}"; do
     dht)        scenario_dht ;;
     ipv6)       scenario_ipv6 ;;
     pex)        scenario_pex ;;
+    msebulk)    scenario_msebulk ;;
     *) echo "unknown scenario: $s" >&2; exit 1 ;;
   esac
 done

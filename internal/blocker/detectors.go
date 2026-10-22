@@ -654,6 +654,37 @@ func CheckMSEEncryption(payload []byte) bool {
 	}
 
 	// Phase 3: VC scan (~500ns) — only runs on high-entropy data
+	//
+	// MEASURED 2026-10-22: this function never fires, and the thresholds are
+	// not the reason. Two independent problems, both quantified against
+	// test/testdata/pcap/true-positive/own_mse_many_flows.pcap (126 real MSE
+	// flows) and the 651-capture false-positive corpus:
+	//
+	//  1. The VC scan below cannot succeed. MSE sends the Verification
+	//     Constant *encrypted* (BEP: ENCRYPT(VC, crypto_provide, ...)), so 8
+	//     plaintext zero bytes never appear. Measured: 0 of 126 MSE flows
+	//     contain the pattern. verify-fixtures.py asserts this, so if the
+	//     premise ever changes the assertion will fail and say so.
+	//
+	//  2. Phases 1-2 are unreachable anyway. Requiring entropy > 6.5 over a
+	//     96-byte window needs >= 92 of 96 bytes distinct, but 96 draws from
+	//     256 values yield ~80 distinct (expected 80.2). Across 20000 random
+	//     windows the best observed were 91 distinct and 6.481 entropy, so no
+	//     cryptographically random data can pass -- which is exactly what a
+	//     Diffie-Hellman public key is.
+	//
+	// Relaxing the thresholds does not fix it, it just moves the cost. Every
+	// gate that catches 100% of those 126 MSE flows also flags 16-19 captures
+	// and ~190-200 flows in the false-positive corpus, consistently including
+	// ethereum, kerberos, zabbix and telegram_videocall. Tightening from
+	// entropy>6.0/distinct>=70 to entropy>6.1 moves false positives only from
+	// 19 captures to 16, because those protocols open with cryptographic
+	// random material too. There is no threshold that separates them, with or
+	// without flow context.
+	//
+	// So: do not "fix" this by lowering a number. Either leave it inert, or
+	// replace it with something that uses more than first-packet entropy.
+	//
 	// Look for Verification Constant (8 consecutive zero bytes)
 	// Search window: bytes 96-628 (96 + max padding 512 + 20)
 	searchEnd := 628

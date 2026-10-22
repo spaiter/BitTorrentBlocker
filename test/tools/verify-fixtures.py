@@ -198,6 +198,41 @@ def dht_query_behind_socks5(pkts):
     return dht_query(stripped)
 
 
+def mse_flow_payloads(pkts):
+    """Flow-first TCP payloads of at least 96 bytes with no plaintext marker."""
+    seen = set()
+    out = []
+    for p in pkts:
+        if p[0] != "tcp" or len(p[6]) < 96:
+            continue
+        key = (p[2], p[4], p[3], p[5])
+        if key in seen:
+            continue
+        seen.add(key)
+        if b"BitTorrent protocol" not in p[6]:
+            out.append(p[6])
+    return out
+
+
+def many_mse_flows(pkts):
+    return len(mse_flow_payloads(pkts)) >= 100
+
+
+def no_plaintext_vc(pkts):
+    """No payload carries the MSE Verification Constant in the clear.
+
+    Documents the measured fact that CheckMSEEncryption's VC scan cannot
+    succeed: MSE sends VC encrypted, so 8 plaintext zero bytes never appear.
+    If this assertion ever fails, the premise changed and the detector is worth
+    revisiting.
+    """
+    for pl in mse_flow_payloads(pkts):
+        window = pl[96:628]
+        if b"\x00" * 8 in window:
+            return False
+    return True
+
+
 def socks5_udp_wrapped(pkts):
     """SOCKS5 UDP request header: RSV(2)=0, FRAG(1)=0, ATYP(1)=1."""
     return any(
@@ -217,6 +252,7 @@ MIN_PACKETS = {
     "own_udp_tracker_bep15.pcap": 4,
     "own_dht_bep5.pcap": 4,
     "own_socks5_wrapped_synthetic.pcap": 4,
+    "own_mse_many_flows.pcap": 250,
 }
 DEFAULT_MIN_PACKETS = 50
 
@@ -255,6 +291,10 @@ CHECKS = {
     ],
     "own_pex_bep11.pcap": [
         ("ut_pex offered (BEP 11)", lambda p: has_bytes(p, b"ut_pex")),
+    ],
+    "own_mse_many_flows.pcap": [
+        ("at least 100 MSE flows (sample size for threshold work)", many_mse_flows),
+        ("no plaintext Verification Constant anywhere", no_plaintext_vc),
     ],
     "own_socks5_wrapped_synthetic.pcap": [
         ("SOCKS5 UDP request headers", socks5_udp_wrapped),

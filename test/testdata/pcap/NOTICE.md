@@ -300,6 +300,33 @@ since faking a checksum would imply a fidelity this file does not have.
 The `_synthetic` suffix is deliberate: a detection rate read off this file is a
 property of the transformation, not of real traffic.
 
+
+### `own_mse_many_flows.pcap` — a sample big enough to settle the MSE question
+
+The first MSE fixture yielded 2 flows, which is not a basis for tuning a
+threshold. This one carries **151 flow-first payloads from 25 concurrent
+torrents**: one TCP connection per (peer, torrent) pair, each with its own
+handshake. 126 are genuine MSE; 25 are plaintext, because Transmission with
+`encryption: 2` correctly answers a plaintext handshake with RST as the
+*responder* but still *initiates* in the clear. That discovery is why the
+scenario uses aria2 (`--bt-require-crypto=true`) as the initiator: a
+Transmission-to-Transmission run produced 30 flows of plaintext-then-RST and
+not one byte transferred.
+
+With 126 MSE flows the answer is settled, and it is negative. Every gate that
+detects all of them also flags 16-19 captures and ~190-200 flows in the
+false-positive corpus -- consistently `ethereum`, `kerberos`, `zabbix` and
+`telegram_videocall`. Tightening the entropy bound moves false positives only
+from 19 captures to 16, because those protocols also open with cryptographic
+random material. No threshold separates them, with or without flow context.
+
+The detector measures **8.09%** on this fixture, which is exactly its 25
+plaintext flows and none of the 126 encrypted ones. The full measurement is
+recorded in the source above `CheckMSEEncryption`'s Phase 3 so nobody
+re-derives it, and `verify-fixtures.py` asserts that no plaintext Verification
+Constant exists anywhere in the fixture -- the premise the detector's VC scan
+depends on.
+
 ## Rule for adding captures
 
 Every new capture needs a row in a table above giving its origin and license in
