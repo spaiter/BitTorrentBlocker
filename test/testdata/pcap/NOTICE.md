@@ -10,15 +10,14 @@ own license files.
 | `false-positive/` (all but `zattoo.pcap`) | 653 | `ntop/nDPI`, `tests/cfgs/default/pcap/`. 599 imported earlier; **54 added 2026-10-22 from nDPI commit `2b8c2989`** (dev HEAD, dated 2026-10-20). | **LGPL-3.0** |
 | `false-positive/zattoo.pcap` | 1 | `ntop/nDPI`, same path — **deleted upstream** 2026-04-21 (commit "Recoded some legaci nDPI code", #3170). Byte-verified against nDPI commit `7714507f`. | **LGPL-3.0** |
 | `true-positive/bittorrent.pcap`, `bittorrent_tcp_miss.pcapng`, `bittorrent_utp.pcap`, `bt-dns.pcap`, `bt-http.pcapng`, `bt_search.pcap`, `tls_torrent.pcapng` | 7 | `ntop/nDPI`, same path | **LGPL-3.0** |
-| `true-positive/bittorrent_knqyf263.pcap` | 1 | **Byte-identical duplicate of `bittorrent.pcap`** above (MD5 `cfe91b1441a5`) — same nDPI capture under a second name | **LGPL-3.0** |
 | `true-positive/suricata-dht.pcap` | 1 | `OISF/suricata-verify`, `tests/bittorrent-dht/input.pcap` (renamed on import) | **MIT** |
-| `true-positive/tracker.pcap`, `zeek_tracker.pcap` | 2 | `zeek/zeek`, `testing/btest/Traces/bittorrent/tracker.pcap`. **The two files are byte-identical to each other and to upstream** (MD5 `6944d30816f6`). | **BSD-3-Clause** (Copyright © 1995-now The Regents of the University of California / LBNL / ICSI) |
+| `true-positive/zeek_tracker.pcap` | 1 | `zeek/zeek`, `testing/btest/Traces/bittorrent/tracker.pcap` (renamed on import). Byte-verified, MD5 `6944d30816f6`. | **BSD-3-Clause** (Copyright © 1995-now The Regents of the University of California / LBNL / ICSI) |
 | `true-positive/targusdataspeed_dht.pcap` | 1 | **Byte-identical to nDPI's `targusdataspeed_false_positives.pcap`** (MD5 `112a7f4c5ba8`), found when importing the 2026-10-22 batch. See "Upstream folder semantics" below — despite its upstream name the packets really are BitTorrent DHT. | **LGPL-3.0** |
 | Everything else — see "Unresolved" below | 6 | not established | **unresolved** |
 
 Verified 2026-10-22 by name-matching against the upstream `ntop/nDPI` `dev`
 tree, the `zeek/zeek` `master` tree and the `OISF/suricata-verify` `master`
-tree; by cross-hashing all 670 local captures against each other; and by
+tree; by cross-hashing all local captures against each other; and by
 byte-comparing against upstream where a candidate was found. Spot checks
 `bittorrent.pcap`, `bittorrent_utp.pcap` and `443-chrome.pcap` are MD5-identical
 to their nDPI originals.
@@ -38,19 +37,23 @@ of `btblocker`. The MIT licensing of the detectors therefore stands. This notice
 exists so that nobody has to reconstruct that reasoning later, and so the
 upstream authors get the attribution their licenses require.
 
-## Redundant duplicates
+## Redundant duplicates — removed 2026-10-22
 
-Cross-hashing found exactly two duplicate pairs among the 670 captures, and both
-are wired into `true_positive_test.go` as *separate* test cases that exercise
-byte-identical input:
+Cross-hashing the corpus found exactly two duplicate pairs, and both were wired
+into `true_positive_test.go` as *separate* test cases over byte-identical input
+with byte-identical assertions, so each pair asserted the same thing twice:
 
-| Test case | File | Duplicate of |
+| Removed file | Removed test case | Kept instead |
 |---|---|---|
-| "Standard TCP Handshake (knqyf263)" | `bittorrent_knqyf263.pcap` | `bittorrent.pcap` ("Existing: Standard TCP") |
-| "Tracker Communication" | `tracker.pcap` | `zeek_tracker.pcap` ("Zeek Tracker") |
+| `bittorrent_knqyf263.pcap` | "Standard TCP Handshake (knqyf263)" (50.0% / 200 pkts) | `bittorrent.pcap`, "Existing: Standard TCP" (50.0% / 200 pkts) |
+| `tracker.pcap` | "Tracker Communication" (40.0% / 100 pkts) | `zeek_tracker.pcap`, "Zeek Tracker" (40.0% / 100 pkts) |
 
-Two of the sixteen true-positive cases therefore add no coverage. Dropping one
-file from each pair costs nothing.
+The surviving names were chosen to carry provenance: `bittorrent.pcap` is
+nDPI's own filename, and `zeek_tracker.pcap` records that the capture is Zeek's.
+True-positive cases went from 15 to 13 with no loss of coverage; the full suite
+still passes.
+
+The corpus now contains no duplicate content.
 
 ## Upstream folder semantics do not match ours — do not bulk-import by name
 

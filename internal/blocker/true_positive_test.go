@@ -22,15 +22,6 @@ func TestTruePositiveDetection(t *testing.T) {
 		maxPackets       int     // Limit packets to test (0 = all)
 	}{
 		{
-			name:             "Standard TCP Handshake (knqyf263)",
-			pcapFile:         "bittorrent_knqyf263.pcap",
-			description:      "Clean BitTorrent protocol handshake and transfer",
-			minDetectionRate: 50.0, // Should detect at least 50% of BitTorrent packets
-			maxPackets:       200,
-		},
-		// NOTE: nDPI and encrypted pcaps are too large for GitHub raw download
-		// They would need Git LFS or direct clone of the repository
-		{
 			name:             "DHT UDP Traffic",
 			pcapFile:         "torrent-dht.pcap",
 			description:      "Distributed Hash Table discovery traffic on UDP",
@@ -71,13 +62,6 @@ func TestTruePositiveDetection(t *testing.T) {
 			description:      "DHT packets from Suricata test suite",
 			minDetectionRate: 80.0,
 			maxPackets:       50,
-		},
-		{
-			name:             "Tracker Communication",
-			pcapFile:         "tracker.pcap",
-			description:      "BitTorrent tracker HTTP/HTTPS communication",
-			minDetectionRate: 40.0, // HTTP-based tracker requests may contain BitTorrent identifiers
-			maxPackets:       100,
 		},
 		{
 			name:             "Zeek Tracker",

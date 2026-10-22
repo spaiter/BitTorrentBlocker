@@ -1056,6 +1056,8 @@ Two things are *not* original work, and are licensed separately:
 - **Test captures.** `test/testdata/pcap/` is largely nDPI's test corpus (LGPL-3.0), plus one capture from [suricata-verify](https://github.com/OISF/suricata-verify) (MIT — note that the test corpus is a separate, permissively-licensed repository, *not* GPL-2.0 like Suricata itself). These are inert test data, not linked into `btblocker`, so the MIT licensing of the code stands. See [test/testdata/pcap/NOTICE.md](test/testdata/pcap/NOTICE.md) for per-file provenance and the directory's own license files.
 - **Three handshake hex vectors** in `internal/blocker/singbox_test.go`, taken from sing-box's `common/sniff/bittorrent_test.go` (GPL-3.0), attributed in a source comment.
 
+One capture, `true-positive/zeek_tracker.pcap`, comes from [Zeek](https://github.com/zeek/zeek) (BSD-3-Clause).
+
 ## Legal & Responsible Use
 
 ### Intended Use
