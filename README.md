@@ -1044,12 +1044,17 @@ MIT — see [LICENSE](LICENSE).
 
 This project implements BitTorrent detection techniques inspired by and learned from the following open-source projects:
 
-- [nDPI](https://github.com/ntop/nDPI) (LGPLv3) - Deep packet inspection methodologies and protocol signatures
+- [nDPI](https://github.com/ntop/nDPI) (LGPL-3.0) - Deep packet inspection methodologies and protocol signatures
 - [libtorrent](https://www.libtorrent.org/) (BSD-3-Clause) - BitTorrent protocol specifications and implementation details
-- [Suricata](https://suricata.io/) (GPLv2) - IDS/IPS rules and detection patterns
-- [Sing-box](https://github.com/SagerNet/sing-box) (GPLv3) - uTP protocol detection techniques
+- [Suricata](https://suricata.io/) (GPL-2.0) - IDS/IPS rules and detection patterns
+- [Sing-box](https://github.com/SagerNet/sing-box) (GPL-3.0) - uTP protocol detection techniques
 
-**Note:** This project is an independent implementation written from scratch in Go. No source code was copied from the above projects. We studied their detection approaches and reimplemented similar techniques in our own codebase. All detection logic is original work released under the MIT License.
+**Note:** The detection logic is an independent implementation written from scratch in Go. No source code was copied from the above projects — we studied their detection approaches and reimplemented similar techniques. All detectors under `internal/` are original work released under the MIT License.
+
+Two things are *not* original work, and are licensed separately:
+
+- **Test captures.** `test/testdata/pcap/` is largely nDPI's test corpus (LGPL-3.0), plus one capture from [suricata-verify](https://github.com/OISF/suricata-verify) (MIT — note that the test corpus is a separate, permissively-licensed repository, *not* GPL-2.0 like Suricata itself). These are inert test data, not linked into `btblocker`, so the MIT licensing of the code stands. See [test/testdata/pcap/NOTICE.md](test/testdata/pcap/NOTICE.md) for per-file provenance and the directory's own license files.
+- **Three handshake hex vectors** in `internal/blocker/singbox_test.go`, taken from sing-box's `common/sniff/bittorrent_test.go` (GPL-3.0), attributed in a source comment.
 
 ## Legal & Responsible Use
 
