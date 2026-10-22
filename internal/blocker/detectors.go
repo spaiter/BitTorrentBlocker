@@ -682,8 +682,41 @@ func CheckMSEEncryption(payload []byte) bool {
 	// random material too. There is no threshold that separates them, with or
 	// without flow context.
 	//
+	// PRIOR ART (surveyed 2026-10-22). Nobody detects MSE as such:
+	//
+	//   - nDPI's BitTorrent dissector (src/lib/protocols/bittorrent.c) contains
+	//     no mention of MSE, encryption, entropy or Diffie-Hellman. The
+	//     reference open-source DPI library does not attempt it.
+	//   - What nDPI does instead reframes the problem: fully_enc_heuristic()
+	//     in ndpi_main.c implements "Algorithm 1" of the GFW fully-encrypted-
+	//     traffic paper, and the result is a flow RISK (NDPI_OBFUSCATED_TRAFFIC,
+	//     "Fully Encrypted"), never a protocol verdict. It is gated three ways:
+	//     opt-in via cfg.fully_encrypted_heuristic, only on flows still
+	//     NDPI_PROTOCOL_UNKNOWN after every dissector ran, and only on the
+	//     first packet of a flow whose beginning was seen.
+	//   - Its statistic is the POPCOUNT RATIO -- average bits set per byte,
+	//     4.0 for uniform random, accepted in (3.4, 4.6) -- plus printable-byte
+	//     exemptions (first 6 bytes printable; >50% printable; >=20 consecutive
+	//     printable). Popcount has no finite-sample bias, which is exactly the
+	//     defect in a Shannon estimate over 96 bytes.
+	//
+	// Measured here: Algorithm 1 flags 126/126 of our MSE flows, and also 786
+	// flows across 107 of the 651 false-positive captures -- more than our own
+	// gate, by design, because it is meant to catch all fully-encrypted traffic
+	// rather than BitTorrent. It is usable for nDPI only because it runs last,
+	// on traffic nothing else claimed: ethereum, kerberos, zabbix, dnscrypt and
+	// the TLS-bearing captures all get classified by their own dissectors long
+	// before the heuristic sees them.
+	//
+	// That is the real lesson, and it is architectural rather than numerical.
+	// This project flags Kerberos because it has no Kerberos dissector, not
+	// because its threshold is wrong. A sound version would need: ordering
+	// (randomness tests only after every protocol check fails), flow state
+	// (which AnalyzePacket has none of -- it takes a bare payload), an honest
+	// label ("unidentified encrypted", not "BitTorrent"), and an opt-in flag.
+	//
 	// So: do not "fix" this by lowering a number. Either leave it inert, or
-	// replace it with something that uses more than first-packet entropy.
+	// rebuild it along the lines above.
 	//
 	// Look for Verification Constant (8 consecutive zero bytes)
 	// Search window: bytes 96-628 (96 + max padding 512 + 20)
