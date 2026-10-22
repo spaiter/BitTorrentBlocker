@@ -31,3 +31,6 @@ result-*
 
 # Claude Code local settings
 .claude/settings.local.json
+# Python bytecode from the fixture tooling
+__pycache__/
+*.pyc

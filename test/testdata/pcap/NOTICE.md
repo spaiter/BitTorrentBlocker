@@ -16,7 +16,7 @@ own license files.
 | `true-positive/torrent-dht.pcap` | 1 | `camp0/incc`, `test/pcapfiles/torrent-dht.pcap`. Byte-verified, MD5 `10f2f8dfa269`. | **LGPL-2.0-or-later** (Copyright © 2013 Luis Campo Giralte) |
 | `true-positive/mippo.pcap` | 1 | `tcoppi/BittorrentReconstituter`, `sample_pcaps/mippo.pcap`. Byte-verified, MD5 `3e96729587ff`. | **GPL-3.0** |
 | `true-positive/ustc_bittorrent.pcap` | 1 | USTC-TFC2016 `Benign/BitTorrent.pcap`, via `davidyslu/USTC-TFC2016`, originating from `echowei/DeepTraffic` (Wei Wang, USTC). Byte-verified, MD5 `87601973859f`. | **MPL-2.0** |
-| `true-positive/own_mse_handshake.pcap`, `own_mid_transfer.pcap` | 2 | **Ours.** Generated 2026-10-22 by `test/tools/gen-own-captures.sh` in an isolated two-namespace lab; content is locally generated random bytes. See "Our own captures" below. | **MIT**, same as the repository |
+| `true-positive/own_*.pcap` (10 files) | 10 | **Ours.** Generated 2026-10-22 by `test/tools/gen-own-captures.sh` (MSE) and `gen-protocol-captures.sh` (the rest) in an isolated lab; content is locally generated random bytes. One of the ten is synthetic rather than captured — see "Owned protocol fixtures" below. | **MIT**, same as the repository |
 
 Verified 2026-10-22 by name-matching against the upstream `ntop/nDPI` `dev`
 tree, the `zeek/zeek` `master` tree and the `OISF/suricata-verify` `master`
@@ -213,6 +213,92 @@ above). These four cases went away with the files:
 The MSE and mid-transfer cases were regenerated. The two 0.5%-threshold cases
 were not: a threshold that low asserts almost nothing, and reproducing it would
 add bulk without adding a check.
+
+## Owned protocol fixtures — generated 2026-10-22
+
+Before this batch, five of the thirteen detectors had no fixture of their own:
+`CheckLSD` (BEP 14), `CheckUDPTrackerDeep` (BEP 15), `CheckExtendedMessage`
+(BEP 10), `CheckFASTExtension` (BEP 6) and `CheckSOCKSConnection` /
+`UnwrapSOCKS5`. Every DHT, uTP, signature and HTTP fixture was third-party.
+
+These are ours, MIT like the repository, produced by
+[`test/tools/gen-protocol-captures.sh`](../../tools/gen-protocol-captures.sh)
+in the same isolated lab as the MSE fixtures: namespaces with no default
+route, locally generated random content, nothing leaving the host.
+
+| Fixture | Protocol | What the generator forced |
+|---|---|---|
+| `own_plaintext_bep6_bep10.pcap` | BEP 6 + BEP 10 | `encryption=0`, so the handshake and its reserved bytes stay readable |
+| `own_lsd_bep14.pcap` | BEP 14 | trackerless torrent, so LSD multicast was the only way to find a peer |
+| `own_udp_tracker_bep15.pcap` | BEP 15 | `udp://` announce URL against minitracker's BEP 15 implementation |
+| `own_utp_bep29.pcap` | BEP 29 | TCP peer ports dropped by iptables inside the namespaces |
+| `own_dht_bep5.pcap` | BEP 5 | two aria2 nodes bootstrapped at each other, a closed two-node DHT |
+| `own_ipv6_peer.pcap` | — | both peers bound to IPv6 literals, announcing over IPv6 |
+| `own_pex_bep11.pcap` | BEP 11 | three peers with `pex-enabled` |
+| `own_socks5_wrapped_synthetic.pcap` | — | **synthetic, see below** |
+
+### Fixtures assert their own protocol
+
+Each of these is checked by `verify-fixtures.py`, run from Go as
+`TestOwnedFixtureMarkers`. A generator can succeed, write a plausible capture,
+and still have failed to exercise the protocol — a client falls back to TCP, an
+option is rejected, a tracker is never reached — and the resulting fixture is
+worse than none, because the detection-rate test it feeds passes while checking
+nothing.
+
+That is not hypothetical. Every one of the following was caught by these
+assertions rather than by reading the captures:
+
+- The first MSE run recorded 64 KiB segmentation-offload superframes instead of
+  wire-sized packets. Per-packet rates measured against those would have been
+  flattering and meaningless.
+- An inverted pcap endianness check in the verifier made it decode zero
+  packets. Negative assertions such as "no plaintext handshake" are trivially
+  true of an empty list, so this read as a clean bill of health. The verifier
+  now requires a fixture to decode at least 10 packets before any other
+  assertion counts.
+- The LSD fixture initially contained nothing but ICMPv6 router solicitations.
+
+### The isolation broke LSD, and the fix had to preserve it
+
+Transmission refused to start LPD with `Couldn't initialize LPD: No such
+device (19)`. `IP_ADD_MEMBERSHIP` with an unspecified interface makes the
+kernel consult the routing table for `239.192.152.143`; these namespaces have
+no routes at all, by design, so the join failed. The fix is link-scoped
+multicast routes (`224.0.0.0/4`, `ff00::/8`) on each veth: they select an
+interface for multicast and provide no path off the segment, so the no-default-
+route assertions still hold. Bridge `multicast_snooping` also had to be
+disabled, since it is on by default and filters multicast with no IGMP querier
+present.
+
+### minitracker is dual-stack and BEP 7 aware
+
+The tracker started as a single-threaded `HTTPServer` speaking HTTP/1.1. That
+combination quietly broke every multi-peer scenario: the seeder held its
+keep-alive connection open and blocked the only server thread, so the
+leecher's announce went unanswered. The symptoms pointed nowhere near the
+cause — a `BrokenPipeError` in the tracker log and a leecher sitting at
+`Idle 0%`. It is now `ThreadingHTTPServer` with HTTP/1.0.
+
+It also binds `::` with `IPV6_V6ONLY` off and returns IPv6 peers in a separate
+`peers6` key per BEP 7. Putting them in `peers` would make clients read each
+16-byte address as four malformed 6-byte IPv4 entries.
+
+### `own_socks5_wrapped_synthetic.pcap` is not a capture
+
+No BitTorrent client tunnels peer or DHT traffic through SOCKS5 — neither
+Transmission nor aria2 offers it, their proxy settings cover tracker HTTP only.
+There is no configuration of real software that would produce this traffic, so
+it cannot be captured in the lab or anywhere else.
+
+It is therefore built by transformation: `make-socks5-fixture.py` prefixes the
+UDP payloads of the owned DHT capture with SOCKS5 UDP request headers (RFC 1928
+§7), which is what a client behind a SOCKS5 UDP-associate proxy would emit.
+UDP checksums are zeroed rather than recomputed — legal for IPv4 and honest,
+since faking a checksum would imply a fidelity this file does not have.
+
+The `_synthetic` suffix is deliberate: a detection rate read off this file is a
+property of the transformation, not of real traffic.
 
 ## Rule for adding captures
 

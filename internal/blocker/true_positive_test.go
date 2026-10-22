@@ -131,6 +131,109 @@ func TestTruePositiveDetection(t *testing.T) {
 			maxPackets:       1200,
 		},
 		{
+			name:     "Own plaintext: FAST + extension protocol",
+			pcapFile: "own_plaintext_bep6_bep10.pcap",
+			// Two Transmission peers with encryption=0, so the handshake and
+			// its reserved bytes stay readable. Asserted by
+			// TestOwnedFixtureMarkers to actually negotiate FAST (reserved
+			// byte 7 bit 0x04) and the extension protocol (byte 5 bit 0x10),
+			// and to advertise ut_metadata.
+			description:      "Plaintext handshake negotiating BEP 6 and BEP 10",
+			minDetectionRate: 50.0, // measured 62.83%
+			maxPackets:       400,
+		},
+		{
+			name:     "Own LSD multicast",
+			pcapFile: "own_lsd_bep14.pcap",
+			// Trackerless torrent, so the peers could only have found each
+			// other via LSD. First fixture for CheckLSD, which had none.
+			description:      "Local Service Discovery announces (BEP 14)",
+			minDetectionRate: 90.0, // measured 100%; only 2 packets, so 90 means both
+			maxPackets:       0,
+		},
+		{
+			name:     "Own UDP tracker",
+			pcapFile: "own_udp_tracker_bep15.pcap",
+			// Captured against minitracker.py's BEP 15 implementation. First
+			// fixture for CheckUDPTrackerDeep, which had none.
+			description:      "UDP tracker connect and announce (BEP 15)",
+			minDetectionRate: 40.0, // measured 50%: the connect request carries the magic, the responses do not
+			maxPackets:       0,
+		},
+		{
+			name:     "Own uTP transfer",
+			pcapFile: "own_utp_bep29.pcap",
+			// TCP peer ports are dropped by iptables inside the namespaces, so
+			// the clients had no choice but uTP. The marker test asserts there
+			// is no TCP payload at all, which is what makes that claim real
+			// rather than hopeful.
+			description:      "Transfer forced onto uTP (BEP 29)",
+			minDetectionRate: 45.0, // measured 53.61%
+			maxPackets:       600,
+		},
+		{
+			name:     "Own IPv6 peer traffic",
+			pcapFile: "own_ipv6_peer.pcap",
+			// No pre-existing fixture carried IPv6 at all, despite the fork
+			// having IPv6 XDP blocking.
+			description:      "BitTorrent peer session over IPv6",
+			minDetectionRate: 55.0, // measured 65.73%
+			maxPackets:       600,
+		},
+		{
+			name:     "Own PEX",
+			pcapFile: "own_pex_bep11.pcap",
+			// Three peers with pex-enabled, so ut_pex messages flow.
+			description:      "Peer Exchange between three peers (BEP 11)",
+			minDetectionRate: 90.0, // measured 99.66%
+			maxPackets:       600,
+		},
+		{
+			name:     "Own DHT",
+			pcapFile: "own_dht_bep5.pcap",
+			// Two aria2 nodes bootstrapped against each other, forming a
+			// closed two-node DHT with no public bootstrap server involved.
+			// The other DHT fixtures are all third-party; this one is ours.
+			description:      "DHT queries in a closed two-node swarm (BEP 5)",
+			minDetectionRate: 90.0, // measured 100%
+			maxPackets:       0,
+		},
+		{
+			name:     "Synthetic SOCKS5-wrapped DHT",
+			pcapFile: "own_socks5_wrapped_synthetic.pcap",
+			// NOT a capture. No BitTorrent client tunnels peer or DHT traffic
+			// through SOCKS5 -- their proxy settings cover tracker HTTP only --
+			// so this is built by wrapping an owned DHT capture's UDP payloads
+			// in SOCKS5 UDP request headers. It exercises UnwrapSOCKS5, which
+			// otherwise has no fixture. Treat its rate as a property of the
+			// transformation, not of real traffic.
+			description:      "Synthetic: owned DHT payloads wrapped in SOCKS5 UDP headers",
+			minDetectionRate: 90.0, // measured 100%: SOCKS5 unwrapping works
+			maxPackets:       0,
+		},
+		{
+			name:     "nDPI: TCP handshake missing",
+			pcapFile: "bittorrent_tcp_miss.pcapng",
+			// Present in the repository but referenced by no test until now.
+			description:      "BitTorrent stream whose TCP handshake was not captured",
+			minDetectionRate: 5.0, // measured 6.94%: with no handshake captured, only mid-stream messages match
+			maxPackets:       100,
+		},
+		{
+			name:             "nDPI: BitTorrent over HTTP",
+			pcapFile:         "bt-http.pcapng",
+			description:      "HTTP-carried BitTorrent (BEP 19 web seed style)",
+			minDetectionRate: 90.0, // measured 100%
+			maxPackets:       50,
+		},
+		{
+			name:             "nDPI: BitTorrent inside TLS",
+			pcapFile:         "tls_torrent.pcapng",
+			description:      "BitTorrent wrapped in TLS; not detectable without interception",
+			minDetectionRate: 0.0, // TLS-wrapped: 0% is correct and expected, not a defect
+			maxPackets:       50,
+		},
+		{
 			name:             "BT DNS",
 			pcapFile:         "bt-dns.pcap",
 			description:      "DNS lookups for BitTorrent trackers/peers",
